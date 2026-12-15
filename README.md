@@ -2,7 +2,9 @@
 
 An interactive, multi-page analytics dashboard of about 120,000 Wine Enthusiast reviews, built with ECharts as a static web app.
 
-Live version on Claude: https://claude.ai/artifact/AJbsFGsSjjCmYDba8jy1cE
+**Live site:** https://tush16ar555.github.io/wine_mag_2.0/ (GitHub Pages, served from `main`)
+
+Also published on Claude: https://claude.ai/artifact/AJbsFGsSjjCmYDba8jy1cE
 
 ## Repository layout
 
