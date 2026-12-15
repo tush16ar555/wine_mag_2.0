@@ -124,15 +124,16 @@ function placeOf(i){return [DICT.region[C.region[i]],DICT.province[C.province[i]
 
 /* ---------------- colors & charts ---------------- */
 let COL={};
+const alpha=(c,a)=>{const m=String(c).match(/[\d.]+/g);return m?`rgba(${m[0]},${m[1]},${m[2]},${a})`:c};
 function readColors(){const pr=$('#probe');const get=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color};
-  COL={ink:get('--ink'),muted:get('--muted'),faint:get('--faint'),line:get('--line'),line2:get('--line2'),bg:get('--card'),page:get('--bg'),blush:get('--tint'),c1:get('--c1'),c2:get('--c2'),c3:get('--c3'),c4:get('--c4'),c5:get('--c5'),c6:get('--c6'),wine:get('--primary'),pos:get('--pos'),neg:get('--neg'),acc:'#c6dd3a'};
+  COL={ink:get('--ink'),muted:get('--muted'),faint:get('--faint'),line:get('--line'),line2:get('--line2'),bg:get('--card'),page:get('--bg'),blush:get('--tint'),c1:get('--c1'),c2:get('--c2'),c3:get('--c3'),c4:get('--c4'),c5:get('--c5'),c6:get('--c6'),wine:get('--primary'),pos:get('--pos'),neg:get('--neg'),acc:get('--c2'),heroline:get('--heroline'),herolabel:get('--herolabel'),herogrid:get('--herogrid'),heroA:get('--heroA')};
   COL.series=[COL.c1,COL.c3,COL.c5,COL.c4,COL.c2,COL.c6];}
 const charts=new Set();
 const kfmt=v=>Math.abs(v)>=1e6?(v/1e6).toFixed(1).replace(/\.0$/,'')+'M':Math.abs(v)>=1000?(v/1000).toFixed(1).replace(/\.0$/,'')+'k':v;
 function axis(extra={}){const o=Object.assign({axisLine:{lineStyle:{color:COL.line2}},axisTick:{show:false},axisLabel:{color:COL.muted,fontSize:11.5,hideOverlap:true},splitLine:{lineStyle:{color:COL.line}},nameTextStyle:{color:COL.faint,fontSize:11}},extra);if(o.type==='value'&&!(extra.axisLabel&&extra.axisLabel.formatter))o.axisLabel=Object.assign({},o.axisLabel,{formatter:kfmt});return o}
 const selStyle=(dim,id,col)=>{const on=F[dim].includes(id),any=F[dim].length>0;return {color:col||COL.c1,opacity:any&&!on?.28:1,borderColor:on?COL.ink:undefined,borderWidth:on?1.5:0}};
 function base(){return {animationDuration:450,animationDurationUpdate:350,color:COL.series,textStyle:{fontFamily:'Inter, sans-serif',color:COL.ink},
-  tooltip:{confine:true,backgroundColor:COL.bg,borderColor:COL.line2,borderWidth:1,padding:[10,12],textStyle:{color:COL.ink,fontSize:12.5},extraCssText:'border-radius:10px;box-shadow:0 8px 28px #0003;min-width:160px'},
+  tooltip:{confine:true,backgroundColor:COL.bg,borderColor:COL.line2,borderWidth:1,padding:[10,12],textStyle:{color:COL.ink,fontSize:12.5},extraCssText:'border-radius:10px;box-shadow:0 8px 24px #1c141718;min-width:160px'},
   grid:{left:8,right:16,top:28,bottom:8,containLabel:true},legend:{textStyle:{color:COL.ink,fontSize:12},top:0,icon:'roundRect',itemWidth:10,itemHeight:10,itemGap:14}}}
 function chart(id,opt,onClick){
   const el=document.getElementById(id);if(!el)return null;
@@ -202,7 +203,7 @@ function msInit(){
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&MS_OPEN){const k=MS_OPEN;MS_OPEN=null;renderMS();$('#msb-'+k).focus()}});
 }
 function renderMS(){
-  for(const k of 'cprvwt'){const el=$('#ms-'+k);if(!el)continue;const btn=el.querySelector('.msb'),pop=el.querySelector('.pop');const sel=F[k],d=DICT[DIMS[k]];
+  for(const k of 'cprvwt'){const el=$('#ms-'+k);if(!el)continue;const btn=el.querySelector('.msb'),pop=el.querySelector('.pop');if(!btn||!pop)continue;const sel=F[k],d=DICT[DIMS[k]];
     btn.innerHTML=(sel.length?`<span>${esc(d[sel[0]])}${sel.length>1?` +${sel.length-1}`:''}</span><span class="cnt">${sel.length}</span>`:`<span class="phd">All ${esc(DIMLABEL[k]==='Country'?'countries':DIMLABEL[k]==='Variety'?'varieties':DIMLABEL[k]==='Winery'?'wineries':DIMLABEL[k].toLowerCase()+'s')}</span>`)+'<svg class="ico chev"><use href="#i-chev"/></svg>';
     const open=MS_OPEN===k;btn.setAttribute('aria-expanded',open);pop.hidden=!open;
     if(open){const q=pop.querySelector('input');if(q.value!==(MS_Q[k]||''))q.value=MS_Q[k]||'';fillMS(k)}
@@ -322,8 +323,8 @@ RENDER.overview=pg=>{
   if(!IDX.length){['ov-hero','ov-vin','ov-pts','ov-price'].forEach(id=>empty(id));return}
   // hero: avg points by price band line
   const pb=Array.from({length:5},()=>[0,0]);for(const i of IDX){const p=C.price[i];if(p){const b=pb[bandOf(p)];b[0]++;b[1]+=C.points[i]}}
-  chart('ov-hero',{grid:{left:8,right:20,top:24,bottom:4,containLabel:true},tooltip:{trigger:'axis',formatter:p=>`<b>${esc(p[0].name)}</b>`+tipRow('Avg points',fmt(p[0].value))+tipRow('Wines',int(pb[p[0].dataIndex][0]))},xAxis:{type:'category',data:BANDS.map(b=>b[2]),axisLine:{lineStyle:{color:'#ffffff40'}},axisTick:{show:false},axisLabel:{interval:0,color:'#ecd4db',fontSize:11}},yAxis:{type:'value',min:v=>Math.floor(v.min-1),splitLine:{lineStyle:{color:'#ffffff1a'}},axisLabel:{color:'#d9b8c2',fontSize:11}},
-    series:[{type:'line',smooth:true,symbolSize:10,lineStyle:{width:3.5,color:'#c6dd3a'},itemStyle:{color:'#c6dd3a',borderColor:'#3b0a1b',borderWidth:2},areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'#c6dd3a55'},{offset:1,color:'#c6dd3a00'}]}},data:pb.map(b=>b[0]?+(b[1]/b[0]).toFixed(2):null),label:{show:true,color:'#fff',fontWeight:600,formatter:p=>fmt(p.value)}}]},e=>setRange('q',BAND_Q[e.dataIndex]));
+  chart('ov-hero',{grid:{left:8,right:20,top:24,bottom:4,containLabel:true},tooltip:{trigger:'axis',formatter:p=>`<b>${esc(p[0].name)}</b>`+tipRow('Avg points',fmt(p[0].value))+tipRow('Wines',int(pb[p[0].dataIndex][0]))},xAxis:{type:'category',data:BANDS.map(b=>b[2]),axisLine:{lineStyle:{color:COL.herogrid}},axisTick:{show:false},axisLabel:{interval:0,color:COL.herolabel,fontSize:11}},yAxis:{type:'value',min:v=>Math.floor(v.min-1),splitLine:{lineStyle:{color:COL.herogrid}},axisLabel:{color:COL.herolabel,fontSize:11}},
+    series:[{type:'line',smooth:true,symbolSize:10,lineStyle:{width:3.5,color:COL.heroline},itemStyle:{color:COL.heroline,borderColor:COL.heroA,borderWidth:2},areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:alpha(COL.heroline,.25)},{offset:1,color:alpha(COL.heroline,0)}]}},data:pb.map(b=>b[0]?+(b[1]/b[0]).toFixed(2):null),label:{show:true,color:COL.ink,fontWeight:600,formatter:p=>fmt(p.value)}}]},e=>setRange('q',BAND_Q[e.dataIndex]));
   // vintage
   const g=group(IDX,C.vintage,256);const yrs=[];for(let i=1;i<256;i++)if(g.n[i]>=5&&i+1899>=1985)yrs.push(i);
   if(!yrs.length)empty('ov-vin','No vintage years in this selection.');else
@@ -727,7 +728,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
 
 /* ---------------- boot ---------------- */
 async function boot(){
-  try{const t=localStorage.getItem('wine-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+  let t=null;try{t=localStorage.getItem('wine-theme')}catch(e){}document.documentElement.dataset.theme=t||'light';
   setThemeLabel();readColors();
   const total=6.1e6;
   const core=await getJSON('data/core.json',b=>{$('#ldbar').style.width=Math.min(100,b/total*100).toFixed(0)+'%';$('#ldmsg').textContent=`Loading reviews… ${(b/1e6).toFixed(1)} MB`});
