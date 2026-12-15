@@ -8,7 +8,7 @@ const usd=n=>n==null||!isFinite(n)?'—':'$'+(n>=100?Math.round(n).toLocaleStrin
 const pct=n=>n==null||!isFinite(n)?'—':(n*100).toFixed(n<.1?1:0)+'%';
 
 /* ---------------- data ---------------- */
-let N=0,C={},DICT={},STATS={},TW={},VAL,TERMS=null,TOFF=null,WORLD=false;
+let READY=false,N=0,C={},DICT={},STATS={},TW={},VAL,TERMS=null,TOFF=null,WORLD=false;
 const DESC={};const CH=12000;
 function b64(s,T){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer)}
 async function getJSON(url,onp){
@@ -158,14 +158,14 @@ function go(page){PAGE=page;update(true)}
 /* ---------------- rendering shell ---------------- */
 let pending=0,pageChanged=false;
 function update(newPage){if(newPage)pageChanged=true;cancelAnimationFrame(pending);pending=requestAnimationFrame(renderAll)}
-function renderAll(){
+function renderAll(){if(!READY)return;
   BASE=baseRows();IDX=filterRows();writeHash();
   $('#tabs').innerHTML=PAGES.map(([id,l])=>`<a href="#${id}" data-page="${id}" ${id===PAGE?'aria-current="page"':''}>${esc(l)}</a>`).join('');
   renderFilterBar();renderContext();
   if(pageChanged){disposeAll();pageChanged=false}
   const pg=$('#page');
-  if(pg.dataset.view!==PAGE){disposeAll();pg.dataset.view=PAGE;pg.innerHTML='';pg.style.animation='none';void pg.offsetWidth;pg.style.animation=''}
-  try{RENDER[PAGE](pg)}catch(e){console.error(e);pg.innerHTML=`<div class="empty">This view hit an error: ${esc(e.message)}</div>`}
+  if(pg.dataset.view!==PAGE){disposeAll();pg.dataset.view=PAGE;pg.dataset.built='';pg.innerHTML='';pg.style.animation='none';void pg.offsetWidth;pg.style.animation=''}
+  try{RENDER[PAGE](pg)}catch(e){console.error(e);disposeAll();pg.dataset.built='';pg.innerHTML='';try{RENDER[PAGE](pg)}catch(e2){console.error(e2);pg.dataset.built='';pg.innerHTML=`<div class="empty">This view hit an error: ${esc(e2.message)}. <button class="btn" type="button" onclick="location.reload()">Reload</button></div>`}}
   decorateCards();renderRelated();renderInsights();
   if(OPEN!=null)openDrawer(OPEN,true);else closeDrawer(true);
 }
@@ -326,7 +326,7 @@ RENDER.overview=pg=>{
   chart('ov-hero',{grid:{left:8,right:20,top:24,bottom:4,containLabel:true},tooltip:{trigger:'axis',formatter:p=>`<b>${esc(p[0].name)}</b>`+tipRow('Avg points',fmt(p[0].value))+tipRow('Wines',int(pb[p[0].dataIndex][0]))},xAxis:{type:'category',data:BANDS.map(b=>b[2]),axisLine:{lineStyle:{color:COL.herogrid}},axisTick:{show:false},axisLabel:{interval:0,color:COL.herolabel,fontSize:11}},yAxis:{type:'value',min:v=>Math.floor(v.min-1),splitLine:{lineStyle:{color:COL.herogrid}},axisLabel:{color:COL.herolabel,fontSize:11}},
     series:[{type:'line',smooth:true,symbolSize:10,lineStyle:{width:3.5,color:COL.heroline},itemStyle:{color:COL.heroline,borderColor:COL.heroA,borderWidth:2},areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:alpha(COL.heroline,.25)},{offset:1,color:alpha(COL.heroline,0)}]}},data:pb.map(b=>b[0]?+(b[1]/b[0]).toFixed(2):null),label:{show:true,color:COL.ink,fontWeight:600,formatter:p=>fmt(p.value)}}]},e=>setRange('q',BAND_Q[e.dataIndex]));
   // vintage
-  const g=group(IDX,C.vintage,256);const yrs=[];for(let i=1;i<256;i++)if(g.n[i]>=5&&i+1899>=1985)yrs.push(i);
+  const g=group(IDX,C.vintage,256);let yrs=[];for(let i=1;i<256;i++)if(g.n[i]>=5&&i+1899>=1985)yrs.push(i);if(yrs.length<2){yrs=[];for(let i=1;i<256;i++)if(g.n[i]>=1)yrs.push(i)}
   if(!yrs.length)empty('ov-vin','No vintage years in this selection.');else
   chart('ov-vin',{legend:{data:['Average points','Wines']},tooltip:{trigger:'axis'},xAxis:axis({type:'category',data:yrs.map(i=>String(i+1899))}),yAxis:[axis({type:'value',name:'points',min:v=>Math.floor(v.min-.5),max:v=>Math.ceil(v.max+.5)}),axis({type:'value',name:'wines',splitLine:{show:false}})],
     series:[{name:'Wines',type:'bar',yAxisIndex:1,data:yrs.map(i=>g.n[i]),itemStyle:{color:COL.blush,borderRadius:[3,3,0,0]},emphasis:{itemStyle:{color:COL.c2}}},{name:'Average points',type:'line',smooth:true,data:yrs.map(i=>+(g.s[i]/g.n[i]).toFixed(2)),lineStyle:{width:3},symbolSize:6,markLine:{silent:true,symbol:'none',lineStyle:{color:COL.faint,type:'dashed'},label:{formatter:'All wines '+fmt(all.avg),color:COL.muted,fontSize:11,position:'insideEndTop'},data:[{yAxis:+all.avg.toFixed(2)}]}}]},e=>{const y=+e.name;setRange('y',[y,y])});
@@ -360,11 +360,12 @@ RENDER.geography=pg=>{
   }
   // sub-level
   let level,dim,col;if(F.c.length!==1){level='country';dim='c';col='country'}else if(F.p.length!==1){level='province';dim='p';col='province'}else{level='region';dim='r';col='region'}
-  const idxNo=filterRows(dim);const minN=level==='region'?3:5;
-  const rows=groupRows(group(idxNo,C[col],DICT[col].length),DICT[col],minN).sort((a,b)=>(val(b)||0)-(val(a)||0));
+  const idxNo=filterRows(dim);let minN=level==='region'?3:5;
+  const gg=group(idxNo,C[col],DICT[col].length);let rows=groupRows(gg,DICT[col],minN);if(rows.length<3){minN=1;rows=groupRows(gg,DICT[col],1)}
+  rows=rows.sort((a,b)=>(val(b)||0)-(val(a)||0));
   const where=level==='country'?'all countries':level==='province'?DICT.country[F.c[0]]:DICT.province[F.p[0]];
   $('#geo-st').textContent=`Top ${level==='country'?'countries':level==='province'?'provinces':'regions'} in ${where}`;
-  $('#geo-ss').textContent=`Ranked by ${ML.toLowerCase()}, at least ${minN} wines. Click to drill.`;
+  $('#geo-ss').textContent=`Ranked by ${ML.toLowerCase()}${minN>1?`, at least ${minN} wines`:', every wine counted (few wines here)'}. Click to drill.`;
   const top=rows.slice(0,15).reverse();
   if(!top.length)empty('geo-sub','Not enough wines at this level.');else
   chart('geo-sub',{grid:{left:8,right:40,top:8,bottom:8,containLabel:true},tooltip:{formatter:p=>{const x=top[p.dataIndex];return `<b>${esc(x.name)}</b>`+tipRow('Avg points',fmt(x.avg))+tipRow('Avg price',usd(x.avgPrice))+tipRow('Wines',int(x.n))}},yAxis:axis({type:'category',data:top.map(x=>x.name),axisLabel:{color:COL.ink,width:130,overflow:'truncate'}}),xAxis:axis({type:'value',min:M==='avg'?v=>Math.floor(v.min-1):0}),
@@ -429,9 +430,9 @@ RENDER.value=pg=>{
     series:[...tiers.map((d,j)=>({name:TIERS[j][2]+' pts',type:'scatter',data:d,symbolSize:6,itemStyle:{color:COL.series[[1,4,0,2][j]],opacity:.6},large:d.length>2000})),
       ...(r?[{type:'line',showSymbol:false,data:[[pmin,r.a+r.b*Math.log2(pmin)],[pmax,r.a+r.b*Math.log2(pmax)]],lineStyle:{color:COL.ink,width:2,type:'dashed'},silent:true,z:5}]:[])]},e=>{if(e.seriesType==='scatter')openDrawer(e.data[2])});
   // best value
-  const bv=[];const mp=local.bvPts,mx=local.bvPrice;for(const i of priced)if(C.points[i]>=mp&&C.price[i]<=mx)bv.push(i);
+  let bv=[];const mp=local.bvPts,mx=local.bvPrice;for(const i of priced)if(C.points[i]>=mp&&C.price[i]<=mx)bv.push(i);let bvNote='';if(!bv.length&&priced.length){bv=priced.filter(i=>C.points[i]>=mp);bvNote=bv.length?`None scores ${mp}+ for ${usd(mx)} or less. Showing the best value at any price.`:`None scores ${mp}+. Showing the best value of every priced wine.`;if(!bv.length)bv=priced.slice()}
   bv.sort((a,b)=>C.points[b]/C.price[b]-C.points[a]/C.price[a]||C.points[b]-C.points[a]);
-  $('#bv-tab').innerHTML=bv.length?`<p class="small muted">${int(bv.length)} wines qualify. Top 25:</p><table class="stack"><thead><tr><th>Wine</th><th>Where</th><th class="n">Points</th><th class="n">Price</th><th class="n">Pts per $</th></tr></thead><tbody>${bv.slice(0,25).map(i=>`<tr data-i="${i}" tabindex="0"><td>${esc(wineName(i))}</td><td class="small">${esc(placeOf(i))}</td><td class="n">${C.points[i]}</td><td class="n">${usd(C.price[i])}</td><td class="n">${fmt(C.points[i]/C.price[i],2)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No wine in this view scores ${mp}+ for ${usd(mx)} or less. Lower the score or raise the price.</div>`;
+  $('#bv-tab').innerHTML=bv.length?`<p class="small muted">${bvNote||`${int(bv.length)} wines qualify.`} Top 25:</p><table class="stack"><thead><tr><th>Wine</th><th>Where</th><th class="n">Points</th><th class="n">Price</th><th class="n">Pts per $</th></tr></thead><tbody>${bv.slice(0,25).map(i=>`<tr data-i="${i}" tabindex="0"><td>${esc(wineName(i))}</td><td class="small">${esc(placeOf(i))}</td><td class="n">${C.points[i]}</td><td class="n">${usd(C.price[i])}</td><td class="n">${fmt(C.points[i]/C.price[i],2)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No wine in this view scores ${mp}+ for ${usd(mx)} or less. Lower the score or raise the price.</div>`;
   bindRows('#bv-tab',tr=>openDrawer(+tr.dataset.i));
   const pb=Array.from({length:5},()=>[0,0,0]);for(const i of priced){const b=pb[bandOf(C.price[i])];b[0]++;b[1]+=C.points[i];if(C.points[i]>=90)b[2]++}
   chart('pv-band',{legend:{data:['Share 90+','Average points']},tooltip:{trigger:'axis',formatter:p=>{const b=pb[p[0].dataIndex];return `<b>${BANDS[p[0].dataIndex][2]}</b>`+tipRow('Wines',int(b[0]))+tipRow('Share 90+',pct(b[0]?b[2]/b[0]:NaN))+tipRow('Avg points',fmt(b[0]?b[1]/b[0]:NaN))}},xAxis:axis({type:'category',data:BANDS.map(b=>b[2]),axisLabel:{interval:0,color:COL.muted,fontSize:11}}),yAxis:[axis({type:'value',axisLabel:{formatter:v=>v+'%',color:COL.muted},max:100}),axis({type:'value',min:80,max:100,splitLine:{show:false}})],
@@ -445,9 +446,9 @@ RENDER.wineries=pg=>{
   $('#wi-min').value=local.minN;$('#wi-min').onchange=e=>{local.minN=Math.max(1,+e.target.value||1);update()};
   $('#wi-sort').onclick=e=>{const b=e.target.closest('button');if(b){local.wSort=b.dataset.k;update()}}}
   for(const b of $('#wi-sort').children)b.setAttribute('aria-pressed',b.dataset.k===local.wSort);
-  const rows=groupRows(group(IDX,C.winery,DICT.winery.length),DICT.winery,local.minN);
+  const gw=group(IDX,C.winery,DICT.winery.length);let effMin=local.minN,rows=groupRows(gw,DICT.winery,effMin);while(rows.length<5&&effMin>1){effMin=effMin>5?5:effMin-1;rows=groupRows(gw,DICT.winery,effMin)}
   const k=local.wSort;rows.sort(k==='sd'?(a,b)=>a.sd-b.sd||b.avg-a.avg:(a,b)=>((b[k]||0)-(a[k]||0)));
-  $('#wi-sub').textContent=`${int(rows.length)} wineries with at least ${local.minN} reviews in this view. Showing the top 50.`;
+  $('#wi-sub').textContent=`${int(rows.length)} wineries with at least ${effMin} review${effMin>1?'s':''} in this view${effMin<local.minN?` (lowered from ${local.minN} so the list isn't empty)`:''}. Showing the top 50.`;
   if(F.w.length===1)local.selWinery=F.w[0];
   if(local.selWinery==null||!rows.some(x=>x.id===local.selWinery))local.selWinery=F.w.length===1?F.w[0]:rows[0]?.id??null;
   $('#wi-tab').innerHTML=rows.length?`<table class="stack"><thead><tr><th>#</th><th>Winery</th><th class="n">Reviews</th><th class="n">Avg pts</th><th class="n">Score sd</th><th class="n">Price range</th><th class="n">Value</th></tr></thead><tbody>${rows.slice(0,50).map((x,j)=>`<tr data-id="${x.id}" tabindex="0" class="${x.id===local.selWinery?'sel':''}"><td><span class="rank ${j<3?'r'+(j+1):''}">${j+1}</span></td><td>${esc(x.name)}</td><td class="n">${int(x.n)}</td><td class="n">${fmt(x.avg)}</td><td class="n">${fmt(x.sd,2)}</td><td class="n">${usd(x.min)}–${usd(x.max)}</td><td class="n">${fmt(x.value,2)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No winery has ${local.minN}+ reviews here. Lower the minimum.</div>`;
@@ -525,9 +526,10 @@ RENDER.reviews=pg=>{
   for(const i of IDX){const t=tierOf(C.points[i]);tn[t]++;for(let j=off[i];j<off[i+1];j++){tc[t][ids[j]]++;all[ids[j]]++}}
   const n=IDX.length;
   const top=t=>{const out=[];if(!tn[t])return out;for(let w=0;w<V;w++){const c=tc[t][w];if(c<3)continue;const share=c/tn[t],lift=share/(all[w]/n);out.push({w,c,share,lift})}return out};
-  const T=top(local.tier);const key=local.cloudMode==='lift'?'lift':'c';
-  const words=T.filter(x=>local.cloudMode!=='lift'||x.c>=Math.max(3,tn[local.tier]*.004)).sort((a,b)=>b[key]-a[key]).slice(0,60);
-  $('#rv-cs').textContent=`${int(tn[local.tier])} wines scoring ${TIERS[local.tier][2]}. ${local.cloudMode==='lift'?'Bigger words are used unusually often in this tier.':'Bigger words are used most often.'}`;
+  let tier=local.tier;if(!tn[tier])tier=tn.indexOf(Math.max(...tn));const tierNote=tier!==local.tier?`No wines score ${TIERS[local.tier][2]} here, so this shows the ${TIERS[tier][2]} tier. `:'';
+  let T=top(tier);if(!T.length&&tn[tier]){const o=[];for(let w=0;w<V;w++){const c=tc[tier][w];if(c)o.push({w,c,share:c/tn[tier],lift:(c/tn[tier])/(all[w]/n)})}T=o}const key=local.cloudMode==='lift'?'lift':'c';
+  const words=T.filter(x=>local.cloudMode!=='lift'||x.c>=Math.min(3,Math.max(1,tn[tier]*.004))).sort((a,b)=>b[key]-a[key]).slice(0,60);
+  $('#rv-cs').textContent=`${tierNote}${int(tn[tier])} wines scoring ${TIERS[tier][2]}. ${local.cloudMode==='lift'?'Bigger words are used unusually often in this tier.':'Bigger words are used most often.'}`;
   if(!words.length)empty('rv-cloud','No wines in this tier under the current filters.');else{
     const mx=Math.max(...words.map(x=>x[key])),mn=Math.min(...words.map(x=>x[key]));
     const cols=[COL.c1,COL.c3,COL.c5,COL.c4,COL.c6];
@@ -750,7 +752,7 @@ async function boot(){
   decodeHash(location.hash);
   window.addEventListener('hashchange',()=>{if(location.hash.slice(1)===lastHash)return;decodeHash(location.hash);update(true)});
   $('#boot').remove();
-  update(true);
+  READY=true;update(true);
   // background loads
   getJSON('data/world.json').then(g=>{echarts.registerMap('world',g);WORLD=true;if(PAGE==='geography')update()}).catch(()=>{});
   getJSON('data/terms.json').then(t=>{t.cnt=b64(t.cnt,Uint8Array);t.ids=b64(t.ids,Uint8Array);TOFF=new Uint32Array(N+1);for(let i=0;i<N;i++)TOFF[i+1]=TOFF[i]+t.cnt[i];TERMS=t;if(F.k!=null||PAGE==='reviews')update()}).catch(()=>{});
