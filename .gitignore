@@ -1,0 +1,5 @@
+# Raw Kaggle files (download separately, see README)
+raw/
+*.csv
+__pycache__/
+.DS_Store
