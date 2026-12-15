@@ -66,7 +66,7 @@ To keep 170k rows fast in the browser, every text column is dictionary-encoded i
 - **Share view** copies a link to the exact view; the header search jumps to matching wines in Explorer.
 - Every chart card has a menu to expand it to full screen, download it as PNG, or view its data as a table (with Copy CSV).
 - KPI cards show the change against all wines (▲/▼) and a sparkline by vintage. Selected chart items stay at full colour and the rest dim. Charts carry average reference lines, the scatter shows its trend equation, and the map has zoom buttons.
-- Tooltips on every chart, dark/light mode, skeleton loading, responsive down to phone width, illustrated empty states.
+- Tooltips on every chart, a white light theme by default (rosé accent, pastel chart palette) with a dark-mode toggle, skeleton loading, responsive down to phone width, illustrated empty states.
 
 ## Pages
 
